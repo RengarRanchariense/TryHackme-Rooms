@@ -1,0 +1,64 @@
+Sala TryHackMe: Checkmate
+1. Sumário Executivo
+
+Este documento descreve as etapas de enumeração, criação de dicionários personalizados e exploração de serviços realizadas para concluir os desafios propostos na máquina Checkmate. Os principais focos da atividade envolveram ataques de força bruta contra formulários HTTP e o protocolo de comunicação SSH.
+
+    IP do Alvo: 10.67.138.238
+
+2. Linha do Tempo e Desenvolvimento Técnico
+Fase 1: Ataque de Força Bruta Web (HTTP POST Form)
+
+Ao analisar o ambiente inicial, identificou-se um serviço web ativo na porta 5001. A aplicação continha um formulário de login vulnerável a ataques de dicionário.
+
+    Alvo: http://10.67.138.238:5001/
+
+    Usuário Identificado: admin
+
+    Estratégia: Utilizou-se a ferramenta Hydra combinada com a wordlist padrão rockyou.txt para descobrir as credenciais administrativas.
+
+Comando Executado:
+Bash
+
+hydra -l admin -P /usr/share/wordlists/rockyou.txt -f -V -t4 -s 5001 10.67.138.238 http-post-form "/login:username=^USER^&password=^PASS^:Invalid credentials."
+
+Fase 2: Reconhecimento de Conteúdo e Força Bruta Personalizada
+
+No segundo desafio, o escopo mudou para um subdomínio/host diferente (http://jobs.thm:5002). Para esta etapa, foi necessário extrair palavras-chave da própria página para gerar uma lista de senhas sob medida.
+
+    Extração de Termos com CeWL:
+    O utilitário foi configurado para varrer a aplicação web até uma profundidade de 2 níveis, capturando palavras com no mínimo 6 caracteres e convertendo-as para minúsculas.
+    Bash
+
+cewl -d 2 -m 6 --lowercase -w keywords.txt http://jobs.thm:5002
+
+Ataque Baseado em Inteligência (CUPP):
+Para aprofundar o perfil de alvos específicos (como o utilizador Marco), a ferramenta CUPP (Common User Passwords Profiler) foi clonada e alimentada com informações biográficas obtidas durante a enumeração.
+Bash
+
+    git clone https://github.com/Mebus/cupp.git
+    python3 cupp.py -i
+
+Fase 3: Exploração do Serviço SSH (Usuário: Marco)
+
+A partir dos dados coletados sobre o utilizador marco, observou-se um padrão previsível de nomenclatura corporativa. Utilizou-se o gerador Crunch para criar combinações baseadas em máscaras estáticas com variações numéricas e de caracteres especiais no final.
+
+    Geração da Lista de Senhas Customizada (passlist.txt):
+    Bash
+
+crunch 13 13 0123456789! -t Security20%%! > passlist.txt
+crunch 15 15 0123456789! -t Excellence20%%! >> passlist.txt
+crunch 15 15 0123456789! -t Innovation20%%! >> passlist.txt
+crunch 12 12 0123456789! -t Digital20%%! >> passlist.txt
+crunch 10 10 0123456789! -t Cloud20%%! >> passlist.txt
+
+Execução do Ataque ao SSH:
+Com o dicionário final refinado contendo os padrões gerados, o Hydra foi direcionado contra o serviço de terminal remoto (porta 22) para obter acesso persistente à máquina.
+Bash
+
+    hydra -l marco -P passlist.txt -f -V -t4 10.67.138.238 ssh
+
+3. Lições Aprendidas e Recomendações
+
+    Políticas de Senhas Fracas: O sucesso de dicionários gerados via OSINT (como CUPP e CeWL) demonstra que senhas baseadas no contexto organizacional ou dados pessoais são facilmente mitigadas.
+
+    Ausência de Bloqueio (Rate Limiting): A execução contínua de ferramentas de força bruta (Hydra) sem banimento temporário indica que o alvo não possui mecanismos defensivos como Fail2Ban ou regras rígidas em WAF.
